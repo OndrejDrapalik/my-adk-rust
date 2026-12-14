@@ -1,7 +1,7 @@
 # Realtime & Multimodal Agents
 
-Build agents that **talk, listen, see, and act** in real time — over a live,
-low-latency connection to OpenAI's Realtime API or Google's Gemini Live API.
+Build agents that **talk, listen, see, and act** over a low-latency connection
+to OpenAI Realtime, Gemini Live, or xAI Grok Voice.
 
 A realtime agent holds an open session: the user's microphone streams up continuously,
 the model streams audio and a live transcript back, detects when the user starts and stops
@@ -17,7 +17,7 @@ call your tools and speak the result, all within one connection.
 | Capability | What it means | Page |
 |------------|---------------|------|
 | **Voice conversations** | Bidirectional PCM16 audio with VAD and barge-in | [Architecture](architecture.md) |
-| **Two providers, one API** | OpenAI Realtime or Gemini Live, swappable per session | [Providers](providers.md) |
+| **Provider selection** | OpenAI Realtime, Gemini Live, or xAI Grok Voice, swappable per session | [Providers](providers.md) |
 | **Server-side tools** | The model calls `process_refund(...)`; your Rust runs it under the run's tool policy and the model speaks the result | [Tools](tools.md) |
 | **Multimodal vision** | Stream camera frames — the agent sees what the user shows it | [Multimodal](multimodal.md) |
 | **Affective dialogue** | The agent reads the user's emotional tone and adapts (Gemini native-audio) | [Affective dialogue](affective-dialogue.md) |
@@ -37,7 +37,7 @@ There are two layers, and most applications use the top one:
         │ drives
   RealtimeSession  (a transport)    ← the live WebSocket to the provider
         │ created by
-  RealtimeModel    (OpenAI | Gemini)
+  RealtimeModel    (OpenAI | Gemini | xAI)
 ```
 
 - A **`RealtimeModel`** (e.g. `OpenAIRealtimeModel`, `GeminiRealtimeModel`)
@@ -70,6 +70,7 @@ tokio = { version = "1", features = ["full"] }
 | `gemini` | Gemini Live (WebSocket) |
 | `integration` | `IntegratedRealtimeRunner` — sessions, memory, plugins, tool bridge |
 | `openai-webrtc` | OpenAI over WebRTC (implies `openai`; needs `cmake`) |
+| `xai` | xAI Grok Voice (WebSocket), `xai::XaiRealtimeModel` (implies `openai`) |
 | `vertex-live` | Gemini via Vertex AI Live (OAuth2 / ADC; implies `gemini`) |
 | `livekit` | LiveKit WebRTC bridge |
 | `guardrails` | Output guardrails on the model's text and transcripts: `output_guardrails(GuardrailSet)` on `RealtimeAgent` and `IntegratedRealtimeRunner` (see [Tools](tools.md#screening-the-models-output)) |
@@ -152,7 +153,7 @@ needed. See [Building web apps](building-web-apps.md).
 ## Where to go next
 
 1. **[Architecture](architecture.md)** — how the pieces fit, the event loop, the audio pipeline.
-2. **[Providers](providers.md)** — OpenAI vs Gemini models, voices, endpoints, auth.
+2. **[Providers](providers.md)** covers models, voices, endpoints, and authentication.
 3. **[Tools](tools.md)** — server-side function calling.
 4. **[Multimodal](multimodal.md)** — sending video frames.
 5. **[Affective dialogue](affective-dialogue.md)** — emotion-aware responses.

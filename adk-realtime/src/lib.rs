@@ -26,6 +26,7 @@
 //! |---------|----------|
 //! | `openai` | OpenAI Realtime API over WebSocket |
 //! | `openai-webrtc` | OpenAI Realtime API over WebRTC with Opus |
+//! | `xai` | xAI Grok Voice over WebSocket (OpenAI-compatible protocol), implies `openai` |
 //! | `telephony` | Provider-neutral phone-call control and governed call tools (the `telephony` module) |
 //! | `openai-sip` | OpenAI Realtime SIP: incoming-call webhooks, accept, reject, transfer, hang up |
 //! | `gemini` | Gemini Live API |
@@ -117,6 +118,9 @@ pub mod openai;
 
 #[cfg(feature = "gemini")]
 pub mod gemini;
+
+#[cfg(feature = "xai")]
+pub mod xai;
 
 #[cfg(feature = "livekit")]
 pub mod livekit;

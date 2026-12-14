@@ -1016,20 +1016,17 @@ impl RealtimeRunner {
         self.governance.as_ref().map(|governance| &governance.scope)
     }
 
-    /// Counts a tool dispatch the caller runs outside [`run`](Self::run), so the follow-up
-    /// response waits for it; pair with [`end_dispatch`](Self::end_dispatch).
-    #[cfg(feature = "integration")]
+    /// Counts a tool dispatch so the follow-up waits for it. Pair with [`end_dispatch`](Self::end_dispatch).
     pub(crate) fn begin_dispatch(&self) {
-        self.outstanding_tools.fetch_add(1, Ordering::AcqRel);
+        self.outstanding_tools.fetch_add(1, Ordering::SeqCst);
     }
 
     /// Marks a dispatch counted by [`begin_dispatch`](Self::begin_dispatch) as finished.
     /// Returns `true` when the dispatching response closed meanwhile, so the caller owes
     /// the follow-up response ([`respond_after_tools`](Self::respond_after_tools)).
-    #[cfg(feature = "integration")]
     pub(crate) fn end_dispatch(&self) -> bool {
-        self.outstanding_tools.fetch_sub(1, Ordering::AcqRel) == 1
-            && self.response_closed_awaiting_tools.swap(false, Ordering::AcqRel)
+        self.outstanding_tools.fetch_sub(1, Ordering::SeqCst) == 1
+            && self.response_closed_awaiting_tools.swap(false, Ordering::SeqCst)
     }
 
     /// Send a tool response to the session.
@@ -1131,7 +1128,7 @@ impl RealtimeRunner {
                         return Err(error);
                     }
                     if let Some(call) = self.handle_event(event).await? {
-                        self.outstanding_tools.fetch_add(1, Ordering::AcqRel);
+                        self.begin_dispatch();
                         running_tools.push(self.run_tool_call(call));
                     }
                 }
@@ -1176,9 +1173,7 @@ impl RealtimeRunner {
         // dispatching response has closed, whichever happens last. Before tools ran
         // concurrently, ordering was implicit: `ResponseDone` could not arrive until the
         // inline await returned. It can now, so the last tool to finish issues it.
-        if self.outstanding_tools.fetch_sub(1, Ordering::AcqRel) == 1
-            && self.response_closed_awaiting_tools.swap(false, Ordering::AcqRel)
-        {
+        if self.end_dispatch() {
             self.respond_after_tools().await?;
         }
         result
@@ -1522,12 +1517,12 @@ impl RealtimeRunner {
     /// than once per tool call. Gemini's `create_response` is a no-op, so this is
     /// safely uniform across providers. No-op when nothing is pending.
     pub async fn respond_after_tools(&self) -> Result<()> {
-        // Tools run concurrently with event intake, so this can be reached before their
-        // output is in. Defer to the last tool to finish rather than firing a response the
-        // model cannot yet answer — or, worse, dropping it because
-        // `pending_tool_response` is not set yet.
-        if self.outstanding_tools.load(Ordering::Acquire) > 0 {
-            self.response_closed_awaiting_tools.store(true, Ordering::Release);
+        // Publish closure before checking the count. In the same SeqCst order as
+        // end_dispatch, either we see zero or the last tool sees the flag.
+        self.response_closed_awaiting_tools.store(true, Ordering::SeqCst);
+        if self.outstanding_tools.load(Ordering::SeqCst) > 0
+            || !self.response_closed_awaiting_tools.swap(false, Ordering::SeqCst)
+        {
             return Ok(());
         }
 
@@ -2201,6 +2196,51 @@ mod runner_tests {
         // The follow-up (spoken-answer) response finishing creates nothing more.
         runner.handle_event(response_done()).await.unwrap();
         assert_eq!(counts.create_response.load(Ordering::SeqCst), 1, "no extra response");
+    }
+
+    #[tokio::test]
+    async fn follow_up_waits_for_both_response_done_and_the_last_dispatch() {
+        let counts = Arc::new(Counts::default());
+        let runner = runner_with_session(Arc::clone(&counts)).await;
+
+        runner.begin_dispatch();
+        runner.send_tool_result("early", serde_json::json!({})).await.unwrap();
+        assert!(!runner.end_dispatch());
+        assert_eq!(counts.create_response.load(Ordering::SeqCst), 0);
+        runner.respond_after_tools().await.unwrap();
+        assert_eq!(counts.create_response.load(Ordering::SeqCst), 1);
+
+        runner.begin_dispatch();
+        runner.respond_after_tools().await.unwrap();
+        assert_eq!(counts.create_response.load(Ordering::SeqCst), 1);
+        runner.send_tool_result("late", serde_json::json!({})).await.unwrap();
+        assert!(runner.end_dispatch());
+        runner.respond_after_tools().await.unwrap();
+        assert_eq!(counts.create_response.load(Ordering::SeqCst), 2);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn racing_response_done_and_last_dispatch_trigger_exactly_one_follow_up() {
+        let counts = Arc::new(Counts::default());
+        let runner = Arc::new(runner_with_session(Arc::clone(&counts)).await);
+        let start = Arc::new(std::sync::Barrier::new(2));
+
+        for turn in 1..=1_000 {
+            runner.begin_dispatch();
+            runner.send_tool_result("call", serde_json::json!({})).await.unwrap();
+            let tool = Arc::clone(&runner);
+            let ready = Arc::clone(&start);
+            let finished = tokio::spawn(async move {
+                ready.wait();
+                if tool.end_dispatch() {
+                    tool.respond_after_tools().await.unwrap();
+                }
+            });
+            start.wait();
+            runner.respond_after_tools().await.unwrap();
+            finished.await.unwrap();
+            assert_eq!(counts.create_response.load(Ordering::SeqCst), turn);
+        }
     }
 
     /// A response with no tool calls must not trigger an auto follow-up response.

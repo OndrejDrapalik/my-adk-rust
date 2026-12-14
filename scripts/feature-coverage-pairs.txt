@@ -360,6 +360,8 @@
 # The OpenAI realtime session and its WebSocket transport: compiled by the nightly `full`
 # build but never tested anywhere else.
 1 adk-realtime openai
+# The xAI Grok Voice session shape and its frame normalization.
+1 adk-realtime xai
 # The Gemini Live session: setup, usage reports, the audio stream end on commit.
 1 adk-realtime gemini
 # Phone calls: the call-control tools alone, and OpenAI Realtime SIP's signed webhooks, call
