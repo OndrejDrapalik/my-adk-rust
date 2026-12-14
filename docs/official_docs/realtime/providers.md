@@ -1,8 +1,7 @@
 # Realtime Providers
 
-ADK-Rust speaks two realtime backends behind the same `RealtimeModel` interface, so an
-application can offer both and switch per session. This page covers the models, voices,
-endpoints, and auth.
+OpenAI Realtime, Gemini Live, and xAI Grok Voice implement `RealtimeModel`. Applications
+can select a provider for each session.
 
 ## OpenAI Realtime
 
@@ -112,6 +111,42 @@ fn gemini_model() -> anyhow::Result<BoxedModel> {
   and after about 15 minutes with audio only; with it only the connection limit of about 10
   minutes remains.
 - **Auth**: `GEMINI_API_KEY` (or `GOOGLE_API_KEY`).
+
+## xAI Grok Voice
+
+`xai::XaiRealtimeModel` (feature `xai`) connects to `wss://api.x.ai/v1/realtime`. The session
+uses the OpenAI protocol handler with the following xAI wire formats.
+
+| Difference | Handling |
+|------------|----------|
+| Flat `session.update` | `voice`, `turn_detection`, and `reasoning` are fields of `session`. `RealtimeConfig::extra` merges recursively, so `{"audio": {"output": {"speed": 1.2}}}` sets one nested field |
+| Built-in server tools | `with_server_tool(json!({"type": "web_search"}))` adds them next to the function tools |
+| Cumulative input transcripts | Partial `updated` and `completed` events with `status: in_progress` produce `InputTranscriptDelta` for newly appended text. The final transcript arrives as `InputTranscriptCompleted` |
+| Binary audio frames | `with_binary_audio(true)` sends raw PCM16 frames and reads binary frames back as `AudioDelta` |
+| Short-lived OAuth tokens | `XaiRealtimeModel::new` calls `XaiTokenSource::token` on every connection. `with_api_key` uses a fixed key |
+
+```rust
+use adk_realtime::xai::{DEFAULT_MODEL, XaiRealtimeModel};
+use adk_realtime::{RealtimeConfig, RealtimeModel};
+use serde_json::json;
+
+async fn grok_session() -> anyhow::Result<()> {
+    let model = XaiRealtimeModel::with_api_key(std::env::var("XAI_API_KEY")?, DEFAULT_MODEL)
+        .with_binary_audio(true)
+        .with_server_tool(json!({ "type": "web_search" }));
+    let config = RealtimeConfig::default()
+        .with_instruction("Answer briefly.")
+        .with_voice("eve")
+        .with_server_vad()
+        .with_transcription();
+    let session = model.connect(config).await?;
+    session.close().await?;
+    Ok(())
+}
+```
+
+`with_transcription()` requests `grok-transcribe`.
+`VadConfig::semantic_vad()` maps to server VAD.
 
 ## Selecting a provider per session
 

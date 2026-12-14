@@ -39,6 +39,10 @@ pub mod webrtc;
 pub use model::OpenAIRealtimeModel;
 pub use protocol::{OpenAIProtocolHandler, OpenAITransportLink};
 pub use session::OpenAIRealtimeSession;
+#[cfg(feature = "xai")]
+pub(crate) use session::{
+    CLOSE_GRACE, OUTBOUND_CAPACITY, generate_ws_key, shutdown_writer, writer_loop,
+};
 
 #[cfg(feature = "openai-webrtc")]
 pub use webrtc::OpenAIWebRTCSession;

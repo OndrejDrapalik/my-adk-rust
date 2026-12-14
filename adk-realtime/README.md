@@ -17,7 +17,7 @@ runner.
 
 - **RealtimeAgent** — implements `adk_core::Agent` with instructions, tools, sub-agent handoff,
   and agent and tool callbacks
-- **Providers** — OpenAI Realtime API, Gemini Live API, Vertex AI Live API
+- **Providers** include OpenAI Realtime, Gemini Live, Vertex AI Live, and xAI Grok Voice.
 - **Transports** — WebSocket, WebRTC (OpenAI), and a LiveKit bridge
 - **Audio** — PCM16 and G.711 (µ-law, A-law) encodings; Opus on the WebRTC transport
 - **Voice activity detection** — server-side VAD, and `Manual` or `Automatic` interruption handling
@@ -62,6 +62,7 @@ runner.
 |----------|-------|-----------|---------|
 | OpenAI | `gpt-realtime-2.1` | WebSocket | `openai` |
 | OpenAI | `gpt-realtime-2.1` | WebRTC with Opus | `openai-webrtc` |
+| xAI Grok Voice | `grok-voice-latest` | WebSocket (OpenAI-compatible protocol) | `xai` |
 | Google Gemini Live | `gemini-3.1-flash-live-preview` (default), `gemini-3.8-live`, `gemini-3.8-live-extended-thinking` | WebSocket | `gemini` |
 | Vertex AI Live | `gemini-3.8-live` | WebSocket with OAuth2 (ADC) | `vertex-live` |
 | LiveKit | any of the above | WebRTC bridge | `livekit` |
@@ -379,7 +380,7 @@ provider's reason.
 
 | Encoding | Sample rate | Provider |
 |----------|-------------|----------|
-| PCM16 mono | 24 kHz | OpenAI input and output, Gemini output |
+| PCM16 mono | 24 kHz | OpenAI and xAI input and output, Gemini output |
 | PCM16 mono | 16 kHz | Gemini input |
 | G.711 µ-law, A-law | 8 kHz | OpenAI |
 | Opus | 24 kHz mono | OpenAI WebRTC |
@@ -389,6 +390,7 @@ provider's reason.
 | Feature | Enables | Requires |
 |---------|---------|----------|
 | `openai` | OpenAI Realtime API over WebSocket | |
+| `xai` | xAI Grok Voice over WebSocket (implies `openai`) | |
 | `gemini` | Gemini Live API over WebSocket | |
 | `vertex-live` | Vertex AI Live API with ADC (implies `gemini`) | GCP credentials |
 | `openai-webrtc` | OpenAI WebRTC transport with Opus (implies `openai`) | cmake |

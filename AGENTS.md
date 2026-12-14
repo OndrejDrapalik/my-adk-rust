@@ -380,13 +380,14 @@ deprecated and retired IDs.
 All opt-in, no defaults:
 
 - `openai` — OpenAI Realtime API (WebSocket)
+- `xai` enables xAI Grok Voice over WebSocket and implies `openai`.
 - `gemini` — Gemini Live API (WebSocket)
 - `vertex-live` — Vertex AI Live API (OAuth2 via ADC, implies `gemini`)
 - `livekit` — LiveKit WebRTC bridge
 - `openai-webrtc` — OpenAI WebRTC transport (implies `openai`, requires cmake)
 - `heygen-avatar`, `did-avatar`, `video-avatar` — Video avatar providers
-- `full` — All providers except WebRTC (no cmake needed)
-- `full-webrtc` — Everything including WebRTC (requires cmake)
+- `full` enables `openai`, `gemini`, `vertex-live`, and `livekit`.
+- `full-webrtc` adds `openai-webrtc` to `full` (requires cmake).
 
 ### adk-rust (umbrella)
 

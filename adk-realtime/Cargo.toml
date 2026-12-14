@@ -16,7 +16,7 @@ homepage.workspace = true
 
 [package.metadata.docs.rs]
 # openai-webrtc builds the Opus C library with cmake and is left out.
-features = ["full", "heygen-avatar", "did-avatar", "integration", "openai-sip", "livekit-sip", "guardrails", "scripted"]
+features = ["full", "xai", "heygen-avatar", "did-avatar", "integration", "openai-sip", "livekit-sip", "guardrails", "scripted"]
 
 [dependencies]
 # Core ADK dependencies
@@ -191,6 +191,8 @@ guardrails = ["dep:adk-guardrail"]
 scripted = []
 # Enable OpenAI Realtime API support
 openai = ["dep:tokio-tungstenite", "dep:getrandom"]
+# Enable xAI Grok Voice support (reuses the OpenAI protocol handler)
+xai = ["openai"]
 # Enable Gemini Live API support
 gemini = ["dep:tokio-tungstenite", "dep:adk-gemini"]
 # Enable Vertex AI Live API support (requires gemini + OAuth2/ADC auth)
@@ -214,9 +216,9 @@ video-avatar = []
 # Video avatar providers
 heygen-avatar = ["video-avatar", "livekit", "dep:reqwest"]
 did-avatar = ["video-avatar", "dep:str0m", "dep:reqwest"]
-# Enable all providers and transports (except openai-webrtc which requires cmake)
+# Enable the OpenAI, Gemini, Vertex Live and LiveKit transports
 full = ["openai", "gemini", "vertex-live", "livekit"]
-# Enable everything including WebRTC (requires cmake installed)
+# Add OpenAI WebRTC to the full preset (requires cmake)
 full-webrtc = ["full", "openai-webrtc"]
 
 [[example]]

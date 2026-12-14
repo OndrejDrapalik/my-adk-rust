@@ -30,7 +30,7 @@ type WsSource = futures::stream::SplitStream<WsStream>;
 /// pattern. Sized against realtime audio rather than throughput: at 20 ms frames this
 /// is ~1.3 s of buffered speech, past which a producer should feel backpressure rather
 /// than keep queueing audio that will be stale by the time it reaches the wire.
-const OUTBOUND_CAPACITY: usize = 64;
+pub(crate) const OUTBOUND_CAPACITY: usize = 64;
 
 /// How long [`OpenAITransportLink::close`] waits for the writer to finish before
 /// abandoning it.
@@ -38,7 +38,7 @@ const OUTBOUND_CAPACITY: usize = 64;
 /// Teardown has to terminate. A peer that has stopped reading stalls the in-flight
 /// write for as long as it likes, so an unbounded wait here would reintroduce the
 /// hang the writer task exists to remove.
-const CLOSE_GRACE: Duration = Duration::from_secs(5);
+pub(crate) const CLOSE_GRACE: Duration = Duration::from_secs(5);
 
 /// OpenAI Realtime session.
 ///
@@ -98,7 +98,7 @@ fn redacted_payload(text: &str) -> String {
 /// Stops on `close` (which preempts the queue), on a peer error, or when every sender
 /// has been dropped. Writes a Close frame on the way out and marks the session
 /// disconnected.
-async fn writer_loop<S>(
+pub(crate) async fn writer_loop<S>(
     mut sink: S,
     mut outbound: mpsc::Receiver<Message>,
     mut close: oneshot::Receiver<()>,
@@ -151,7 +151,7 @@ async fn writer_loop<S>(
 /// stream through a `BiLock`, and this session keeps the read half, so the socket stays
 /// open until the session itself is dropped. What the bound guarantees is only that
 /// teardown returns to its caller.
-async fn shutdown_writer(
+pub(crate) async fn shutdown_writer(
     close: &Mutex<Option<oneshot::Sender<()>>>,
     writer: &Mutex<Option<JoinHandle<()>>>,
     grace: Duration,
@@ -176,6 +176,15 @@ async fn shutdown_writer(
     }
 
     Ok(())
+}
+
+/// Preserve explicit ports in the WebSocket handshake's Host header.
+fn websocket_host(uri: &Uri) -> String {
+    let host = uri.host().unwrap_or("api.openai.com");
+    match uri.port() {
+        Some(port) => format!("{host}:{port}"),
+        None => host.to_owned(),
+    }
 }
 
 impl OpenAIRealtimeSession {
@@ -209,10 +218,10 @@ impl OpenAIRealtimeSession {
         let uri: Uri =
             url.parse().map_err(|e| RealtimeError::connection(format!("Invalid URL: {}", e)))?;
 
-        let host = uri.host().unwrap_or("api.openai.com");
+        let host = websocket_host(&uri);
 
         let request = Request::builder()
-            .uri(url)
+            .uri(uri)
             .header("Host", host)
             .header("Authorization", format!("Bearer {}", api_key))
             .header("Sec-WebSocket-Key", generate_ws_key())
@@ -377,7 +386,7 @@ impl Drop for OpenAIRealtimeSession {
 }
 
 /// Generate a random WebSocket key.
-fn generate_ws_key() -> String {
+pub(crate) fn generate_ws_key() -> String {
     use base64::Engine;
     let mut key = [0u8; 16];
     getrandom::fill(&mut key).unwrap_or_default();
@@ -391,6 +400,14 @@ impl std::fmt::Debug for OpenAIRealtimeSession {
             .field("connected", &self.connected.load(Ordering::SeqCst))
             .finish()
     }
+}
+
+#[test]
+fn websocket_host_preserves_explicit_ports() {
+    let uri = "ws://127.0.0.1:8080/v1/realtime".parse().unwrap();
+    assert_eq!(websocket_host(&uri), "127.0.0.1:8080");
+    let uri = "wss://api.openai.com/v1/realtime".parse().unwrap();
+    assert_eq!(websocket_host(&uri), "api.openai.com");
 }
 
 #[cfg(test)]
